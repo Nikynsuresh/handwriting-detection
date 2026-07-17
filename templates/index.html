@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Handwriting Analysis & Transcription Dashboard</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <!-- Font Awesome for premium icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js for training visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+    <header>
+        <div class="app-container">
+            <h1>Handwriting Detection</h1>
+        </div>
+    </header>
+
+    <div class="app-container">
+        <!-- Error Banner -->
+        <div id="alertBanner" class="alert-banner">
+            <span class="alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
+            <span id="alertMessage">Error message goes here</span>
+            <span class="alert-close" onclick="closeAlert()"><i class="fa-solid fa-xmark"></i></span>
+        </div>
+
+
+        <!-- Tab 1: Image Upload Transcription -->
+        <div id="uploadTab" class="tab-content active">
+            <div class="grid-2col">
+                <!-- Left: Control & Upload Panel -->
+                <div class="glass-panel card-section">
+                    <h2 class="card-title"><i class="fa-solid fa-cloud-arrow-up"></i> Upload Handwritten Image</h2>
+                    <p style="color: var(--text-secondary); margin-bottom: 1.5rem; font-size: 0.95rem;">
+                        Upload an image of text. Select "Character CNN" for single-character handwriting, "Cursive TrOCR" for cursive notes, or "Document OCR" for screenshots, reports, or printed pages.
+                    </p>
+                    
+                    <!-- Engine Mode Selector -->
+                    <div style="margin-bottom: 1.5rem;">
+                        <label style="display: block; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.5rem;">Transcription Mode</label>
+                        <div style="display: flex; gap: 0.5rem; background: rgba(255, 255, 255, 0.05); padding: 0.25rem; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1);">
+                            <button id="modeCnn" type="button" class="btn btn-secondary active" style="flex: 1; padding: 0.5rem 0.25rem; font-size: 0.8rem; border: none; border-radius: 6px; font-weight: 600;" onclick="setOcrMode('cnn')">
+                                <i class="fa-solid fa-font"></i> Character CNN
+                            </button>
+                            <button id="modeTrocr" type="button" class="btn btn-secondary" style="flex: 1; padding: 0.5rem 0.25rem; font-size: 0.8rem; border: none; border-radius: 6px; font-weight: 600; background: transparent; color: var(--text-secondary);" onclick="setOcrMode('trocr')">
+                                <i class="fa-solid fa-signature"></i> Cursive TrOCR
+                            </button>
+                            <button id="modeEasyocr" type="button" class="btn btn-secondary" style="flex: 1; padding: 0.5rem 0.25rem; font-size: 0.8rem; border: none; border-radius: 6px; font-weight: 600; background: transparent; color: var(--text-secondary);" onclick="setOcrMode('easyocr')">
+                                <i class="fa-solid fa-print"></i> Document OCR
+                            </button>
+                        </div>
+                    </div>
+                    <div class="upload-zone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+                        <i class="fa-solid fa-images upload-icon"></i>
+                        <div>
+                            <p style="font-weight: 600; margin-bottom: 0.25rem;">Drag & drop your image here</p>
+                            <p style="color: var(--text-muted); font-size: 0.85rem;">Supports PNG, JPG, JPEG</p>
+                        </div>
+                        <button class="btn btn-secondary" type="button">Browse Files</button>
+                        <input type="file" id="fileInput" class="file-input" accept="image/*" onchange="handleFileSelect(event)">
+                    </div>
+
+                    <div id="uploadPreviewContainer" style="display: none; margin-top: 1.5rem; text-align: center;">
+                        <p style="color: var(--text-secondary); margin-bottom: 0.5rem; font-size: 0.9rem;">Selected File:</p>
+                        <div style="font-weight: 600; margin-bottom: 1rem;" id="fileNameDisplay">filename.png</div>
+                        <button class="btn btn-success" id="transcribeBtn" onclick="uploadAndTranscribe()">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Run Transcription
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right: Analysis Results Panel -->
+                <div class="glass-panel card-section">
+                    <h2 class="card-title"><i class="fa-solid fa-square-poll-vertical"></i> Transcription & Segmentation</h2>
+                    
+                    <!-- Result Output Box -->
+                    <div class="output-box">
+                        <button class="copy-btn" onclick="copyResultText()" title="Copy to clipboard">
+                            <i class="fa-regular fa-copy"></i>
+                        </button>
+                        <div class="predicted-text" id="transcriptionOutput">
+                            <span class="text-placeholder">Transcription results will appear here...</span>
+                        </div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem;" id="transcriptionMeta"></div>
+                    </div>
+
+                    <!-- Segmentation display -->
+                    <div id="segmentationWrapper" class="visualizer-container" style="display: none;">
+                        <h3 class="segments-title">Segmented Text Image</h3>
+                        <div class="image-display-wrapper">
+                            <img id="annotatedImage" class="annotated-img" src="" alt="Annotated character segments">
+                        </div>
+
+                        <h3 class="segments-title">Extracted Letter Matrices (CNN Input)</h3>
+                        <div class="segments-grid" id="characterGrid">
+                            <!-- Character cards will be inserted here dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        // Global variables
+        let selectedFile = null;
+        let activeOcrMode = 'cnn';
+
+        function setOcrMode(mode) {
+            activeOcrMode = mode;
+            document.getElementById('modeCnn').classList.remove('active');
+            document.getElementById('modeTrocr').classList.remove('active');
+            document.getElementById('modeEasyocr').classList.remove('active');
+            
+            // Remove active style, reset background/color to fit B&W theme
+            document.getElementById('modeCnn').style.background = 'transparent';
+            document.getElementById('modeCnn').style.color = '#000000';
+            document.getElementById('modeCnn').style.border = '1px solid transparent';
+            
+            document.getElementById('modeTrocr').style.background = 'transparent';
+            document.getElementById('modeTrocr').style.color = '#000000';
+            document.getElementById('modeTrocr').style.border = '1px solid transparent';
+            
+            document.getElementById('modeEasyocr').style.background = 'transparent';
+            document.getElementById('modeEasyocr').style.color = '#000000';
+            document.getElementById('modeEasyocr').style.border = '1px solid transparent';
+            
+            // Capitalize first letter for ID selector matching
+            let capitalized = mode.charAt(0).toUpperCase() + mode.slice(1);
+            if (capitalized === 'Easyocr') capitalized = 'Easyocr';
+            let activeBtn = document.getElementById('mode' + capitalized);
+            activeBtn.classList.add('active');
+            activeBtn.style.background = '#000000';
+            activeBtn.style.color = '#ffffff';
+            activeBtn.style.border = '1px solid #000000';
+            
+            // Dynamically update headings based on mode
+            const gridTitle = document.querySelector('#segmentationWrapper h3:nth-of-type(2)');
+            if (gridTitle) {
+                if (mode === 'cnn') {
+                    gridTitle.innerText = 'Extracted Letter Matrices (CNN Input)';
+                } else if (mode === 'trocr') {
+                    gridTitle.innerText = 'Extracted Cursive Line Segments';
+                } else {
+                    gridTitle.innerText = 'Extracted Word Segments';
+                }
+            }
+        }
+
+        // Drag and drop zone events
+        const dropzone = document.getElementById('dropzone');
+        
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropzone.classList.add('dragover');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropzone.classList.remove('dragover');
+            }, false);
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        function handleFileSelect(e) {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        }
+
+        function handleFile(file) {
+            if (!file.type.match('image.*')) {
+                showAlert('Please select an image file (png, jpg, jpeg).');
+                return;
+            }
+            selectedFile = file;
+            document.getElementById('fileNameDisplay').innerText = file.name;
+            document.getElementById('uploadPreviewContainer').style.display = 'block';
+            closeAlert();
+        }
+
+        // Upload and Transcribe Image
+        async function uploadAndTranscribe() {
+            if (!selectedFile) return;
+
+            const btn = document.getElementById('transcribeBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            formData.append('mode', activeOcrMode);
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Run Transcription';
+
+                if (data.status === 'error') {
+                    showAlert(data.message);
+                    return;
+                }
+
+                // Render results
+                renderResults(data, 'transcriptionOutput', 'annotatedImage', 'characterGrid', 'segmentationWrapper', 'transcriptionMeta');
+                
+            } catch (err) {
+                console.error(err);
+                showAlert('Failed to process image. Make sure server is running and model is trained.');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Run Transcription';
+            }
+        }
+
+        // Render inference results on the UI
+        function renderResults(data, textOutputId, annotImgId, gridId, wrapperId, metaId = null) {
+            const output = document.getElementById(textOutputId);
+            const annotImg = document.getElementById(annotImgId);
+            const grid = document.getElementById(gridId);
+            const wrapper = document.getElementById(wrapperId);
+
+            if (data.text === "") {
+                output.innerHTML = '<span class="text-placeholder">No characters detected. Try drawing more clearly!</span>';
+                wrapper.style.display = 'none';
+                return;
+            }
+
+            // Text transcription
+            output.innerText = data.text;
+            
+            if (metaId) {
+                let unit = 'characters';
+                if (activeOcrMode === 'easyocr') unit = 'words';
+                else if (activeOcrMode === 'trocr') unit = 'lines';
+                document.getElementById(metaId).innerText = `Detected ${data.characters.length} ${unit}.`;
+            }
+
+            // Display annotated image
+            annotImg.src = data.image_annotated;
+            wrapper.style.display = 'block';
+
+            // Clear and render character cards
+            grid.innerHTML = '';
+            data.characters.forEach(char => {
+                const card = document.createElement('div');
+                card.className = `segment-card ${char.is_space_after ? 'space-after' : ''}`;
+                
+                card.innerHTML = `
+                    <img class="segment-img" src="data:image/png;base64,${char.crop_base64}" alt="crop">
+                    <div class="segment-pred">${char.prediction}</div>
+                    <div class="segment-conf">${char.confidence}%</div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // Copy Clipboard Helpers
+        function copyResultText() {
+            const text = document.getElementById('transcriptionOutput').innerText;
+            if (text && !text.includes('results will appear')) {
+                navigator.clipboard.writeText(text);
+                showAlert('Transcribed text copied to clipboard!', 'success');
+            }
+        }
+
+        // Notification alert banners
+        function showAlert(msg, type = 'error') {
+            const banner = document.getElementById('alertBanner');
+            const message = document.getElementById('alertMessage');
+            
+            message.innerText = msg;
+            
+            if (type === 'success') {
+                banner.style.background = '#f3f4f6';
+                banner.style.borderColor = '#000000';
+                banner.style.color = '#000000';
+                banner.querySelector('.alert-icon').innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+            } else {
+                banner.style.background = '#ffffff';
+                banner.style.borderColor = '#000000';
+                banner.style.color = '#ff0000';
+                banner.querySelector('.alert-icon').innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+            }
+            
+            banner.classList.add('active');
+            
+            // Auto hide success alerts after 3 seconds
+            if (type === 'success') {
+                setTimeout(closeAlert, 3000);
+            }
+        }
+
+        function closeAlert() {
+            document.getElementById('alertBanner').classList.remove('active');
+        }
+
+        // Load initial values
+        setOcrMode('cnn');
+    </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+torch>=2.0.0
+torchvision
+opencv-python
+numpy
+matplotlib
+Flask
+easyocr
+transformers
+sentencepiece
+protobuf
